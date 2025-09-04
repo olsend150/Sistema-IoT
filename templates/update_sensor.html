@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar Lectura de Sensor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1>Editar Lectura #{{ lectura.id }}</h1>
+        <p>Registrado el: {{ lectura.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+
+        <div class="card">
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label for="humedad_suelo" class="form-label">Humedad del Suelo (%)</label>
+                        <input type="number" class="form-control" id="humedad_suelo" name="humedad_suelo" value="{{ lectura.humedad_suelo }}">
+                    </div>
+                    <div class="mb-3">
+                        <label for="humedad_ambiente" class="form-label">Humedad del Ambiente (%)</label>
+                        <input type="number" step="0.1" class="form-control" id="humedad_ambiente" name="humedad_ambiente" value="{{ lectura.humedad_ambiente }}">
+                    </div>
+                    <div class="mb-3">
+                        <label for="temperatura_ambiente" class="form-label">Temperatura Ambiente (°C)</label>
+                        <input type="number" step="0.1" class="form-control" id="temperatura_ambiente" name="temperatura_ambiente" value="{{ lectura.temperatura_ambiente }}">
+                    </div>
+                    <div class="mb-3">
+                        <label for="distancia_cm" class="form-label">Distancia (cm)</label>
+                        <input type="number" class="form-control" id="distancia_cm" name="distancia_cm" value="{{ lectura.distancia_cm }}">
+                    </div>
+                    <button type="submit" class="btn btn-success">Guardar Cambios</button>
+                    <a href="{{ url_for('gestion_sensores') }}" class="btn btn-secondary">Cancelar</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Riego</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #f8f9fa; }
+        .card { margin-bottom: 1.5rem; }
+        .card-title { font-weight: bold; }
+        .status-on { color: green; }
+        .status-off { color: red; }
+        .btn { transition: transform 0.1s ease-in-out; }
+        .btn:active {
+            transform: scale(0.98) translateY(2px);
+            box-shadow: none;
+        }
+        #lista-alertas {
+            max-height: 180px;
+            overflow-y: auto;
+        }
+        .nav-pills .nav-link.active {
+            background-color: #0d6efd;
+        }
+        .nav-pills .nav-link {
+            color: #0d6efd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h1>Dashboard de Riego</h1>
+            <div class="d-flex align-items-center">
+                {% if current_user.is_authenticated %}
+                <div class="d-flex">
+                    {% if current_user.role == 'admin' %}
+                    <div class="dropdown me-2">
+                        <button class="btn btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Gestionar Sistema
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('reportes') }}">Generar Reportes</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('gestion_umbrales') }}">Gestionar Umbrales</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('gestion_usuarios') }}">Gestionar Usuarios</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('gestion_sensores') }}">Gestionar Datos</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('gestion_alertas') }}">Gestionar Alertas</a></li>
+                        </ul>
+                    </div>
+                    {% endif %}
+                    <a href="{{ url_for('logout') }}" class="btn btn-danger">Cerrar Sesión</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        {% if granjas %}
+        <ul class="nav nav-pills my-4 justify-content-end">
+            {% for granja in granjas %}
+            <li class="nav-item">
+                <a class="nav-link {% if granja == granja_seleccionada %}active{% endif %}" href="{{ url_for('dashboard_farm', granja_id=granja) }}">
+                    {{ granja.replace('_', ' ') | title }}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="alert alert-info mt-4">No hay datos de ninguna granja todavía.</div>
+        {% endif %}
+
+        {% if granja_seleccionada %}
+        <h2 class="text-center mb-4">Visualizando Datos de: <strong>{{ granja_seleccionada.replace('_', ' ') | title }}</strong></h2>
+        
+        <div id="dashboard-content">
+            <div class="row">
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">🌡️ Temperatura</h5><p class="card-text fs-2" id="temperatura">-- °C</p></div></div></div>
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">💧 Humedad Ambiente</h5><p class="card-text fs-2" id="humedad-ambiente">-- %</p></div></div></div>
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">🌱 Humedad Suelo</h5><p class="card-text fs-2" id="humedad-suelo">-- %</p></div></div></div>
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">🧪 pH del Agua</h5><p class="card-text fs-2" id="ph-agua">--</p></div></div></div>
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">📏 Nivel de Agua</h5><p class="card-text fs-2" id="distancia-agua">-- cm</p></div></div></div>
+                <div class="col-lg col-md-4 col-sm-6"><div class="card text-center"><div class="card-body"><h5 class="card-title">☀️ Intensidad de Luz</h5><p class="card-text fs-2" id="luz">-- %</p></div></div></div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4"><div class="card text-center"><div class="card-body"><h5 class="card-title">🚿 Estado del Riego</h5><p class="card-text fs-2" id="estado-riego">--</p></div></div></div>
+                <div class="col-md-4"><div class="card text-center"><div class="card-body"><h5 class="card-title">Control Manual</h5><button id="btn-riego-manual" class="btn btn-primary">Activar Riego por 5 seg</button></div></div></div>
+                <div class="col-md-4"><div class="card"><div class="card-body"><h5 class="card-title">📋 Historial de Alertas</h5><ul class="list-group list-group-flush" id="lista-alertas"><li class="list-group-item">Cargando...</li></ul></div></div></div>
+            </div>
+
+            <p class="text-center text-muted">Última actualización: <span id="timestamp">--</span></p>
+
+            <div class="row">
+                <div class="col-12"><div class="card"><div class="card-body"><h5 class="card-title">Histórico de Temperatura Ambiente</h5><canvas id="temperaturaChart"></canvas></div></div></div>
+                <div class="col-12"><div class="card"><div class="card-body"><h5 class="card-title">Histórico de Humedad del Suelo</h5><canvas id="humedadSueloChart"></canvas></div></div></div>
+                <div class="col-12"><div class="card"><div class="card-body"><h5 class="card-title">Histórico de Humedad Ambiental</h5><canvas id="humedadAmbienteChart"></canvas></div></div></div>
+                <div class="col-12"><div class="card"><div class="card-body"><h5 class="card-title">Histórico de Intensidad de Luz</h5><canvas id="luzChart"></canvas></div></div></div>
+                <div class="col-12"><div class="card"><div class="card-body"><h5 class="card-title">Histórico de pH del Agua</h5><canvas id="phChart"></canvas></div></div></div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const granjaSeleccionada = "{{ granja_seleccionada }}";
+        let temperaturaChart, humedadSueloChart, humedadAmbienteChart, luzChart, phChart;
+
+        function actualizarDatosActuales(granjaId) {
+            if (!granjaId) return;
+            $.getJSON(`/api/datos_actuales/${granjaId}`, function(data) {
+                if (data) {
+                    $('#temperatura').text(data.temperatura_ambiente ? data.temperatura_ambiente.toFixed(1) + ' °C' : '-- °C');
+                    $('#humedad-ambiente').text(data.humedad_ambiente ? data.humedad_ambiente.toFixed(1) + ' %' : '-- %');
+                    $('#humedad-suelo').text(data.humedad_suelo !== null ? data.humedad_suelo + ' %' : '-- %');
+                    $('#timestamp').text(data.timestamp || '--');
+                    $('#distancia-agua').text(data.distancia_cm !== null ? data.distancia_cm + ' cm' : '-- cm');
+                    $('#luz').text(data.luz !== null ? data.luz + ' %' : '-- %');
+                    $('#ph-agua').text(data.ph_agua ? data.ph_agua.toFixed(1) : '--');
+                    
+                    const estadoRiegoElement = $('#estado-riego');
+                    estadoRiegoElement.text(data.estado_riego || '--');
+                    if (data.estado_riego === 'ON') {
+                        estadoRiegoElement.removeClass('status-off').addClass('status-on');
+                    } else {
+                        estadoRiegoElement.removeClass('status-on').addClass('status-off');
+                    }
+                }
+            });
+        }
+
+        function actualizarGraficas(granjaId) {
+            if (!granjaId) return;
+            $.getJSON(`/api/historico/${granjaId}`, function(data) {
+                if (!data || !data.labels) return;
+                
+                const temperaturaData = { labels: data.labels, datasets: [{ label: 'Temperatura (°C)', borderColor: 'rgb(255, 99, 132)', data: data.temperaturas, fill: false }] };
+                const humedadSueloData = { labels: data.labels, datasets: [{ label: 'Humedad Suelo (%)', borderColor: 'rgb(54, 162, 235)', data: data.humedadSuelo, fill: false }] };
+                const humedadAmbienteData = { labels: data.labels, datasets: [{ label: 'Humedad Ambiente (%)', borderColor: 'rgb(75, 192, 192)', data: data.humedadAmbiente, fill: false }] };
+                const luzData = { labels: data.labels, datasets: [{ label: 'Intensidad de Luz (%)', borderColor: 'rgb(255, 205, 86)', data: data.luz, fill: false }] };
+                const phData = { labels: data.labels, datasets: [{ label: 'pH del Agua', borderColor: 'rgb(153, 102, 255)', data: data.ph_agua, fill: false }] };
+
+                function createOrUpdateChart(chartInstance, canvasId, chartData) {
+                    const ctx = document.getElementById(canvasId);
+                    if (!ctx) return chartInstance;
+                    if (chartInstance instanceof Chart) {
+                        chartInstance.data = chartData;
+                        chartInstance.update();
+                        return chartInstance;
+                    } else {
+                        return new Chart(ctx.getContext('2d'), { type: 'line', data: chartData });
+                    }
+                }
+
+                temperaturaChart = createOrUpdateChart(temperaturaChart, 'temperaturaChart', temperaturaData);
+                humedadSueloChart = createOrUpdateChart(humedadSueloChart, 'humedadSueloChart', humedadSueloData);
+                humedadAmbienteChart = createOrUpdateChart(humedadAmbienteChart, 'humedadAmbienteChart', humedadAmbienteData);
+                luzChart = createOrUpdateChart(luzChart, 'luzChart', luzData);
+                phChart = createOrUpdateChart(phChart, 'phChart', phData);
+            });
+        }
+
+        function actualizarAlertas(granjaId) {
+            if (!granjaId) return;
+            $.getJSON(`/api/alertas/${granjaId}`, function(data) {
+                const listaAlertas = $('#lista-alertas');
+                listaAlertas.empty();
+                if (data && data.length > 0) {
+                    data.forEach(function(alerta) {
+                        const item = `<li class="list-group-item"><strong>${alerta.timestamp}:</strong> ${alerta.tipo_alerta}<p class="mb-0 text-muted">${alerta.mensaje}</p></li>`;
+                        listaAlertas.append(item);
+                    });
+                } else {
+                    listaAlertas.append('<li class="list-group-item">No hay alertas recientes.</li>');
+                }
+            });
+        }
+
+        function updateAllData() {
+            if (granjaSeleccionada) {
+                actualizarDatosActuales(granjaSeleccionada);
+                actualizarGraficas(granjaSeleccionada);
+                actualizarAlertas(granjaSeleccionada);
+            }
+        }
+
+        $(document).ready(function() {
+            updateAllData();
+            setInterval(updateAllData, 15000);
+
+            $('#btn-riego-manual').on('click', function() {
+                const boton = $(this);
+                if (!granjaSeleccionada) return;
+                boton.prop('disabled', true).text('Regando...');
+                $.ajax({
+                    url: `/api/riego_manual/${granjaSeleccionada}`,
+                    type: 'POST',
+                    success: function() {
+                        setTimeout(function() { boton.prop('disabled', false).text('Activar Riego por 5 seg'); }, 7000);
+                    },
+                    error: function() {
+                        boton.prop('disabled', false).text('Error - Reintentar');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
